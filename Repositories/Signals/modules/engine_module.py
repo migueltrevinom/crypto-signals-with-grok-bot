@@ -247,6 +247,8 @@ def prepare(
                 "wick": _mode_wick(candidate, modes),
                 "block": _block_extreme(candidate, blocks),
                 "swing": _last_swing(swings, candidate.timeframe, direction, candidate.close_time),
+                "mode_length": _mode_length(candidate, modes),
+                "tfc": _timeframe_in_control(modes, candidate.close_time) or "",
             },
         )
     entries = sorted(chosen.values(), key=lambda item: item.close_time)
@@ -295,6 +297,22 @@ def _last_swing(
     if lo == 0:
         return None
     return rows[lo - 1][1]
+
+
+def _mode_length(candidate: _Event, modes: list[_Event]) -> int:
+    if candidate.type == "mode_confirmed":
+        return int(candidate.length)
+    best: _Event | None = None
+    for mode in modes:
+        if mode.timeframe != candidate.timeframe or mode.close_time > candidate.close_time:
+            continue
+        if mode.expiry_time is not None and mode.expiry_time < candidate.close_time:
+            continue
+        if not _same(mode.direction, candidate.direction):
+            continue
+        if best is None or mode.close_time >= best.close_time:
+            best = mode
+    return 0 if best is None else int(best.length)
 
 
 def _mode_wick(candidate: _Event, modes: list[_Event]) -> float | None:
