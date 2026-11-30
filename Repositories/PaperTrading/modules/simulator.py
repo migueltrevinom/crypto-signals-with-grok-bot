@@ -147,6 +147,7 @@ def simulate(
     slippage_bps: float = DEFAULT_SLIPPAGE_BPS,
     exit_mode: str = "baseline",
     trails: list[TrailLevel] | None = None,
+    risk_fraction: float = RISK_FRACTION,
 ) -> SimResult:
     rules = EXIT_MODES[exit_mode]
     entries = sorted(entries, key=lambda item: (item.close_time, item.timeframe, item.direction))
@@ -263,7 +264,7 @@ def simulate(
             blocked += 1
             continue
         stop_distance = abs(entry.price - entry.stop)
-        risk = cash * RISK_FRACTION
+        risk = cash * risk_fraction
         if stop_distance <= 0 or risk <= 0:
             continue
         fill = _fill(entry.price, entry.direction, slippage_bps, entering=True)
