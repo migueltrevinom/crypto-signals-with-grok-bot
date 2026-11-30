@@ -23,6 +23,7 @@ from Repositories.Dexes.models.dex_venue_model import DexVenue
 from Repositories.ExchangeAccounts.models.exchange_account_model import ExchangeAccount
 from Repositories.Exchanges.models.exchange_source_model import ExchangeSource
 from Repositories.MarketData.models.candle_model import Candle
+from Repositories.Pairs.models.pair_model import Pair
 from Repositories.PaperTrading.models.paper_account_model import PaperAccount
 from Repositories.PaperTrading.models.paper_fill_model import PaperFill
 from Repositories.Performance.models.outcome_model import Outcome
@@ -64,6 +65,7 @@ DOCUMENT_MODELS = [
     WebhookEndpoint,
     WebhookDelivery,
     Symbol,
+    Pair,
     AppSetting,
     ExchangeSource,
     DexVenue,

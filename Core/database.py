@@ -1,19 +1,20 @@
-"""Motor client. The planning skeleton never calls connect()."""
+"""Async Mongo client. Beanie 2 needs PyMongo's AsyncMongoClient, not Motor."""
 
 from typing import Any
 
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo import AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
 
 from Core.config import get_settings
 
-_client: AsyncIOMotorClient | None = None
+_client: AsyncMongoClient | None = None
 
 
-def get_client() -> AsyncIOMotorClient | None:
+def get_client() -> AsyncMongoClient | None:
     return _client
 
 
-def get_database() -> AsyncIOMotorDatabase | None:
+def get_database() -> AsyncDatabase | None:
     if _client is None:
         return None
     return _client[get_settings().mongodb_db]
@@ -27,7 +28,7 @@ async def connect(models: list[type[Any]] | None = None) -> None:
     """
     global _client
     settings = get_settings()
-    _client = AsyncIOMotorClient(settings.mongodb_url)
+    _client = AsyncMongoClient(settings.mongodb_url, tz_aware=True)
     if models:
         from beanie import init_beanie
 
@@ -37,5 +38,5 @@ async def connect(models: list[type[Any]] | None = None) -> None:
 async def disconnect() -> None:
     global _client
     if _client is not None:
-        _client.close()
+        await _client.close()
         _client = None
