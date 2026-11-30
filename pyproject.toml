@@ -13,6 +13,7 @@ dependencies = [
     "matplotlib>=3.9",
     "numpy>=1.26",
     "pydantic>=2.9",
+    "scikit-learn>=1.5",
     "pydantic-settings>=2.6",
     "pymongo>=4.9",
     "uvicorn[standard]>=0.32",
