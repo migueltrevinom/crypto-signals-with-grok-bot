@@ -117,6 +117,107 @@ def test_turnover_funds_the_higher_score_and_skips_a_negative_edge() -> None:
     assert skipped.negative_skipped == 1
 
 
+def test_notional_stays_within_equity_and_loss_stops_at_the_stop() -> None:
+    when = datetime(2024, 1, 1, tzinfo=UTC)
+    # A 0.1% stop would want 10x notional to risk 1%. Spot leverage 1 must refuse that.
+    first = _bar("TIGHTUSDT", when, 100, 99.8, 100.2)
+    later = when + timedelta(hours=4)
+    tight = EntrySignal(
+        "binance", "TIGHTUSDT", "4h", "long", first.close_time, 100, 99, 1, 99.9,
+        9, "tight", 99.8, 100.2, "test", {},
+    )
+    book = PairBook(
+        "binance",
+        "TIGHTUSDT",
+        [tight],
+        {
+            "4h": [
+                first,
+                CandleBar(
+                    exchange="binance", symbol="TIGHTUSDT", timeframe="4h",
+                    open_time=later, open=99.95, high=100, low=99.0, close=99.5, volume=1,
+                ),
+            ],
+            "1d": [_daily("TIGHTUSDT", when - timedelta(days=1), 100)],
+        },
+    )
+    result = simulate_portfolio([book], risk_fraction=0.01, total_risk_cap=0.10, slippage_bps=0)
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.entry * trade.size <= 10_000 + 1e-6
+    assert trade.exit_reason == "stop"
+    risk = trade.size * abs(trade.entry - trade.stop)
+    assert trade.pnl >= -(risk + trade.fee + 1e-6)
+    assert abs((10_000 + trade.pnl) - result.equity) < 1e-6
+
+
+def test_gap_through_the_stop_fills_at_the_open() -> None:
+    when = datetime(2024, 1, 1, tzinfo=UTC)
+    first = _bar("GAPUSDT", when, 100, 90, 110)
+    entry = EntrySignal(
+        "binance", "GAPUSDT", "4h", "long", first.close_time, 100, 90, 4, 80, 9, "gap",
+        99, 101, "test", {},
+    )
+    later = when + timedelta(hours=4)
+    book = PairBook(
+        "binance",
+        "GAPUSDT",
+        [entry],
+        {
+            "4h": [
+                first,
+                CandleBar(
+                    exchange="binance", symbol="GAPUSDT", timeframe="4h",
+                    open_time=later, open=70, high=75, low=60, close=72, volume=1,
+                ),
+            ],
+            "1d": [_daily("GAPUSDT", when - timedelta(days=1), 100)],
+        },
+    )
+    result = simulate_portfolio([book], risk_fraction=0.01, slippage_bps=0)
+    trade = result.trades[0]
+    assert trade.exit_reason == "stop"
+    assert trade.exit == 70
+    risk = trade.size * abs(trade.entry - trade.stop)
+    assert trade.pnl < -(risk + trade.fee)
+
+
+def test_open_risk_and_notional_caps_hold_after_each_entry() -> None:
+    when = datetime(2024, 1, 1, tzinfo=UTC)
+    books = [_book(symbol, when) for symbol in ("AAAUSDT", "BBBUSDT", "CCCUSDT")]
+    result = simulate_portfolio(books, risk_fraction=0.05, total_risk_cap=0.10, slippage_bps=0)
+    opened = [trade for trade in result.trades]
+    assert sum(trade.entry * trade.size for trade in opened) <= 10_000 + 1e-4
+    assert sum(trade.size * abs(trade.entry - trade.stop) for trade in opened) <= 1_000 + 1e-4
+    assert abs(10_000 + sum(trade.pnl for trade in opened if trade.realized) - result.equity) < 1e-6
+
+
+def test_leverage_must_be_set_before_notional_exceeds_equity() -> None:
+    when = datetime(2024, 1, 1, tzinfo=UTC)
+    entry = EntrySignal(
+        "binance", "LEVUSDT", "4h", "long", when, 100, 99, 1, 99.0, 9, "lev",
+        98, 101, "test", {},
+    )
+    bars = {
+        "4h": [
+            _bar("LEVUSDT", when, 100, 98, 101),
+            _bar("LEVUSDT", when + timedelta(hours=4), 100, 98, 101),
+        ],
+        "1d": [_daily("LEVUSDT", when - timedelta(days=1), 100)],
+    }
+    capped = simulate_portfolio(
+        [PairBook("binance", "LEVUSDT", [entry], bars)], risk_fraction=0.05, slippage_bps=0
+    )
+    assert capped.trades[0].entry * capped.trades[0].size <= 10_000 + 1e-6
+    lifted = simulate_portfolio(
+        [PairBook("binance", "LEVUSDT", [entry], bars)],
+        risk_fraction=0.05,
+        slippage_bps=0,
+        leverage=2,
+    )
+    assert lifted.trades[0].entry * lifted.trades[0].size > 10_000
+
+
 def test_reshuffle_of_winning_trades_does_not_ruin() -> None:
     stats = reshuffle_risk([0.5, 0.5, 0.5, 0.5], 0.01, runs=40, seed=3)
     assert stats["p50"] == 0

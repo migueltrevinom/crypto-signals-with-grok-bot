@@ -109,6 +109,25 @@ def _cell(stats: dict, mc: dict) -> str:
     )
 
 
+def _drawdown_dates(curve: list[tuple[datetime, float]]) -> tuple[str, str]:
+    if not curve:
+        return "n/a", "n/a"
+    peak_v = curve[0][1]
+    peak_t = curve[0][0]
+    best_peak = peak_t
+    trough = peak_t
+    worst = 0.0
+    for moment, value in curve:
+        if value >= peak_v:
+            peak_v = value
+            peak_t = moment
+        if peak_v > 0 and (peak_v - value) / peak_v >= worst:
+            worst = (peak_v - value) / peak_v
+            best_peak = peak_t
+            trough = moment
+    return best_peak.date().isoformat(), trough.date().isoformat()
+
+
 def _helps(base: dict, other: dict) -> str:
     if base.get("sharpe") is None or other.get("sharpe") is None:
         return "no"
@@ -181,6 +200,9 @@ async def run() -> None:
     for name, window in windows:
         curve = buy_hold_curve(dailies, window[1], window[2])
         bh[name] = path_stats(curve)
+        peak, trough = _drawdown_dates(curve)
+        bh[name]["peak"] = peak
+        bh[name]["trough"] = trough
         bh_curves[name] = curve
     fcfs_oos = [(risk, stats[((risk, "fcfs"), "out")]) for risk in RISK_LEVELS]
     recommended, reason = _recommend(fcfs_oos)
@@ -280,7 +302,9 @@ def _report(
         "",
         "Published opposite exit, one shared 10,000 USDT book, one open trade per pair.",
         f"Portfolio open-risk cap is {fmt_pct(TOTAL_RISK_CAP)} of current equity.",
-        "The per-pair cap is that single trade, sized at the tested risk fraction.",
+        "The per-pair cap is that single trade. Gross notional is capped at 1x realized",
+        "cash, so a tight stop cannot lever the book. Sizing uses realized cash,",
+        "not unrealized equity.",
         "Decision rule, fixed beforehand: highest first-come risk whose out-of-sample",
         f"max drawdown is at most {fmt_pct(DD_LIMIT)}. Buy-and-hold is the equal-weight",
         "daily book of the same 20 series. Monte Carlo permutes closed-trade R "
@@ -293,7 +317,8 @@ def _report(
         f"Sortino {fmt_num(base['sortino'])}, max drawdown {fmt_pct(base['max_dd'])}, "
         f"longest drawdown {base['dd_days']} days, worst month {fmt_pct(base['worst_month'])}.",
         f"Buy and hold out of sample: return {fmt_pct(bh['out']['return'])}, "
-        f"Sharpe {fmt_num(bh['out']['sharpe'])}, max drawdown {fmt_pct(bh['out']['max_dd'])}.",
+        f"Sharpe {fmt_num(bh['out']['sharpe'])}, max drawdown {fmt_pct(bh['out']['max_dd'])} "
+        f"from {bh['out'].get('peak', 'n/a')} to {bh['out'].get('trough', 'n/a')}.",
         f"Turnover allocation helps out of sample at the recommended risk: {_helps(base, turned)}.",
         (
             "Meta-label helps out of sample: "
@@ -314,6 +339,24 @@ def _report(
             else "0. The in-sample rule did not select a filter."
         ),
         "The round-3 stop grid is not in this test. No other threshold was searched.",
+        "",
+        "## What the first pass got wrong",
+        "",
+        "Round 3's +60.3% out of sample was the equal-weight of twenty separate",
+        "10,000 books. A gain in one pair did not resize the others. The first",
+        "round-4 pass put all twenty series in one book and set notional to",
+        "risk_cash / stop_distance with no spot cap, then sized the next trade off",
+        "marked equity including open profit. A 1% risk and a 0.5% stop is 2x",
+        "notional on that trade, and several open trades stacked. That leverage,",
+        "compounded on unrealized gains, is the jump from +60.3% to +2713.9%.",
+        "The 85% drawdown and the −47.6% month were give-backs of that leveraged",
+        "open profit, not fifty stopped-out R on a 10% risk budget. Stop fills",
+        "were at the stop price, fees were once per side, and closed PnL was not",
+        "added twice. The missing constraint was the notional cap.",
+        "This pass caps gross notional at 1x realized cash, refuses a new trade",
+        "when open risk would exceed 10% of that cash, and fills a stop at the",
+        "bar's open when the bar gaps through it. Fees and 5 bps of slippage are",
+        "still charged once per side.",
         "",
         "## First-come risk",
         "",

@@ -2,15 +2,17 @@
 
 Published opposite exit, one shared 10,000 USDT book, one open trade per pair.
 Portfolio open-risk cap is 10.0% of current equity.
-The per-pair cap is that single trade, sized at the tested risk fraction.
+The per-pair cap is that single trade. Gross notional is capped at 1x realized
+cash, so a tight stop cannot lever the book. Sizing uses realized cash,
+not unrealized equity.
 Decision rule, fixed beforehand: highest first-come risk whose out-of-sample
 max drawdown is at most 25.0%. Buy-and-hold is the equal-weight
 daily book of the same 20 series. Monte Carlo permutes closed-trade R 1000 times and bets that risk sequentially. It is not the overlapping path.
 Ruin means the shuffled equity falls to half of its start.
 
 Recommended risk: 1% of equity per trade, because no tested risk stays inside a 25% drawdown; this is the lowest risk whose reshuffle probability of a 50% drawdown is under 50%.
-At that risk, first-come out of sample return 2713.9%, CAGR 134.5%, Sharpe 1.30, Sortino 2.14, max drawdown 85.0%, longest drawdown 313 days, worst month -47.6%.
-Buy and hold out of sample: return 86.4%, Sharpe 0.57, max drawdown 72.6%.
+At that risk, first-come out of sample return 548.5%, CAGR 61.2%, Sharpe 1.23, Sortino 2.01, max drawdown 35.6%, longest drawdown 297 days, worst month -25.2%.
+Buy and hold out of sample: return 86.4%, Sharpe 0.57, max drawdown 72.6% from 2024-12-09 to 2026-06-26.
 Turnover allocation helps out of sample at the recommended risk: no.
 Meta-label helps out of sample: no.
 
@@ -21,31 +23,49 @@ Meta-label thresholds inspected on in-sample out-of-fold scores only: 0.20, 0.25
 Out-of-sample meta-label runs: 1, at the recommended risk.
 The round-3 stop grid is not in this test. No other threshold was searched.
 
+## What the first pass got wrong
+
+Round 3's +60.3% out of sample was the equal-weight of twenty separate
+10,000 books. A gain in one pair did not resize the others. The first
+round-4 pass put all twenty series in one book and set notional to
+risk_cash / stop_distance with no spot cap, then sized the next trade off
+marked equity including open profit. A 1% risk and a 0.5% stop is 2x
+notional on that trade, and several open trades stacked. That leverage,
+compounded on unrealized gains, is the jump from +60.3% to +2713.9%.
+The 85% drawdown and the −47.6% month were give-backs of that leveraged
+open profit, not fifty stopped-out R on a 10% risk budget. Stop fills
+were at the stop price, fees were once per side, and closed PnL was not
+added twice. The missing constraint was the notional cap.
+This pass caps gross notional at 1x realized cash, refuses a new trade
+when open risk would exceed 10% of that cash, and fills a stop at the
+bar's open when the bar gaps through it. Fees and 5 bps of slippage are
+still charged once per side.
+
 ## First-come risk
 
 | Risk | Sample | Return | CAGR | Sharpe | Sortino | Max DD | DD days | Worst month | P(DD≥30%) | P(DD≥50%) | P(ruin) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1% | 2017-2022 | 3930963.6% | 616.4% | 2.08 | 3.63 | 72.8% | 195 | -39.2% | 88.0% | 3.8% | 0.1% |
-| 1% recommended | 2023-now | 2713.9% | 134.5% | 1.30 | 2.14 | 85.0% | 313 | -47.6% | 99.9% | 34.0% | 1.2% |
-| 2% | 2017-2022 | 6992026.1% | 697.5% | 2.05 | 3.55 | 72.2% | 245 | -46.0% | 100.0% | 69.7% | 1.5% |
-| 2% | 2023-now | 3273.0% | 145.6% | 1.33 | 2.19 | 83.5% | 297 | -52.0% | 100.0% | 98.3% | 10.0% |
-| 3% | 2017-2022 | 503912.1% | 388.8% | 1.77 | 2.95 | 80.2% | 601 | -46.1% | 100.0% | 99.6% | 9.2% |
-| 3% | 2023-now | 5324.5% | 177.3% | 1.41 | 2.32 | 86.5% | 297 | -64.4% | 100.0% | 99.8% | 18.3% |
-| 5% | 2017-2022 | 135733.8% | 283.0% | 1.59 | 2.75 | 86.3% | 342 | -44.1% | 100.0% | 100.0% | 21.9% |
-| 5% | 2023-now | 2530.0% | 130.5% | 1.29 | 2.16 | 91.3% | 419 | -60.5% | 100.0% | 100.0% | 42.5% |
+| 1% | 2017-2022 | 28843.0% | 187.2% | 1.92 | 3.33 | 32.9% | 245 | -20.1% | 80.2% | 3.1% | 0.1% |
+| 1% recommended | 2023-now | 548.5% | 61.2% | 1.23 | 2.01 | 35.6% | 297 | -25.2% | 95.1% | 12.7% | 0.8% |
+| 2% | 2017-2022 | 17198.4% | 161.0% | 1.68 | 2.91 | 33.9% | 248 | -18.6% | 100.0% | 83.0% | 4.1% |
+| 2% | 2023-now | 485.0% | 57.0% | 1.10 | 1.78 | 40.7% | 297 | -28.5% | 100.0% | 97.0% | 17.4% |
+| 3% | 2017-2022 | 7232.0% | 122.4% | 1.45 | 2.42 | 56.5% | 586 | -23.1% | 100.0% | 99.9% | 11.2% |
+| 3% | 2023-now | 1116.7% | 89.3% | 1.32 | 2.16 | 50.6% | 348 | -31.8% | 100.0% | 99.5% | 17.6% |
+| 5% | 2017-2022 | 15378.2% | 155.6% | 1.56 | 2.62 | 48.6% | 311 | -25.8% | 100.0% | 100.0% | 17.3% |
+| 5% | 2023-now | 125.5% | 23.1% | 0.64 | 0.99 | 77.8% | 723 | -32.8% | 100.0% | 100.0% | 80.5% |
 
 ## Turnover allocation
 
 | Risk | Sample | Return | CAGR | Sharpe | Sortino | Max DD | DD days | Worst month | P(DD≥30%) | P(DD≥50%) | P(ruin) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1% | 2017-2022 | 3357480.9% | 595.7% | 2.09 | 3.63 | 65.7% | 195 | -36.5% | 80.7% | 2.5% | 0.1% |
-| 1% | 2023-now | 2428.3% | 128.2% | 1.27 | 2.09 | 80.2% | 297 | -41.3% | 99.7% | 25.9% | 0.9% |
-| 2% | 2017-2022 | 1163937.4% | 471.2% | 1.87 | 3.19 | 78.6% | 247 | -43.9% | 100.0% | 82.3% | 4.1% |
-| 2% | 2023-now | 5506.7% | 179.7% | 1.42 | 2.34 | 83.4% | 297 | -45.8% | 100.0% | 80.5% | 4.6% |
-| 3% | 2017-2022 | 346356.6% | 355.9% | 1.75 | 2.87 | 72.9% | 480 | -52.4% | 100.0% | 98.9% | 10.2% |
-| 3% | 2023-now | 2196.8% | 122.7% | 1.26 | 2.02 | 80.2% | 332 | -51.7% | 100.0% | 99.6% | 19.9% |
-| 5% | 2017-2022 | 303.4% | 29.6% | 0.90 | 1.41 | 87.5% | 600 | -45.4% | 100.0% | 100.0% | 56.6% |
-| 5% | 2023-now | 232.8% | 36.0% | 0.91 | 1.47 | 89.4% | 418 | -51.1% | 100.0% | 100.0% | 62.3% |
+| 1% | 2017-2022 | 24306.4% | 178.2% | 1.85 | 3.18 | 35.1% | 248 | -17.5% | 53.4% | 0.9% | 0.0% |
+| 1% | 2023-now | 310.3% | 43.4% | 0.96 | 1.54 | 40.6% | 297 | -22.7% | 96.9% | 16.5% | 0.7% |
+| 2% | 2017-2022 | 5715.6% | 113.0% | 1.43 | 2.30 | 49.2% | 299 | -24.0% | 100.0% | 73.6% | 3.4% |
+| 2% | 2023-now | 328.4% | 45.0% | 0.95 | 1.53 | 44.8% | 373 | -23.2% | 100.0% | 97.5% | 24.7% |
+| 3% | 2017-2022 | 9450.5% | 133.6% | 1.47 | 2.43 | 55.1% | 333 | -22.9% | 100.0% | 94.3% | 7.9% |
+| 3% | 2023-now | 97.3% | 18.9% | 0.59 | 0.91 | 56.6% | 987 | -25.9% | 100.0% | 100.0% | 41.1% |
+| 5% | 2017-2022 | 3444.1% | 94.3% | 1.17 | 2.00 | 68.7% | 642 | -36.7% | 100.0% | 100.0% | 21.7% |
+| 5% | 2023-now | 304.3% | 42.9% | 0.88 | 1.40 | 66.3% | 958 | -35.6% | 100.0% | 100.0% | 36.1% |
 
 ## Buy and hold
 
@@ -68,8 +88,8 @@ Gradient boosting, depth 2, 80 trees, learning rate 0.05, subsample 0.8. Trained
 | 0.60 | 6 | -0.80 | no |
 
 Threshold used out of sample: 0.20.
-Filtered book at 1%, out of sample: return 865.0%, Sharpe 1.11, Sortino 1.79, max drawdown 82.5%, closed 1618.
-Unfiltered first-come at the same risk: return 2713.9%, Sharpe 1.30, max drawdown 85.0%, closed 1826.
+Filtered book at 1%, out of sample: return 77.7%, Sharpe 0.55, Sortino 0.83, max drawdown 41.0%, closed 961.
+Unfiltered first-come at the same risk: return 548.5%, Sharpe 1.23, max drawdown 35.6%, closed 1040.
 
 ### Calibration (out of fold)
 
