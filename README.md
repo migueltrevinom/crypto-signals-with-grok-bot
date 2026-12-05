@@ -73,6 +73,7 @@ Each active domain folder contains `controllers/`, `models/`, `modules/`, `route
 | [docs/data-model.md](docs/data-model.md) | Collections, fields, indexes |
 | [docs/api-spec.md](docs/api-spec.md) | Endpoints, including what the skeleton actually serves |
 | [docs/strategy-spec.md](docs/strategy-spec.md) | time@mode as implementable rules, the 18/23 baseline, open questions |
+| [docs/STRATEGY_LOG.md](docs/STRATEGY_LOG.md) | Living record of the live config and every variant tried |
 | [docs/saas.md](docs/saas.md) | Multi-tenant product: auth, billing, publication, performance, legal gate |
 | [docs/competitive-analysis.md](docs/competitive-analysis.md) | Placeholder for competitor pricing and tiers |
 | [docs/roadmap.md](docs/roadmap.md) | Build phases, then personal use, paper record, beta, public launch |

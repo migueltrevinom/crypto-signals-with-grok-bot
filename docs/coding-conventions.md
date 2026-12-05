@@ -78,3 +78,7 @@ Domain tests live in that domain's `tests/`. App-level HTTP tests live in `/test
 ## Comments
 
 Comment a non-obvious rule (why a weekly bar counts from the next candle, why the id hash uses `.10g`). Do not comment the control flow.
+
+## Strategy log
+
+A pull request that tests a strategy variant adds one row to [docs/STRATEGY_LOG.md](STRATEGY_LOG.md) in that same pull request. Copy the published return, Sharpe, max drawdown, win rate, and expectancy. Write `n/a` when the report did not publish a figure. Set the verdict to Adopted, Rejected, or Inconclusive, with a one-line reason. Do not leave the row for a follow-up.
